@@ -1,0 +1,35 @@
+{
+  "name": "itogi-severnoy-voyny",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Итоги Северной войны (1700–1721) — интерактивный учебный сайт-реферат",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --noEmit",
+    "images": "node scripts/process-images.mjs",
+    "map": "node scripts/build-map.mjs",
+    "serve": "node scripts/serve-dist.mjs 4173",
+    "check:browser": "node scripts/browser-check.mjs",
+    "check:interaction": "node scripts/interaction-check.mjs"
+  },
+  "dependencies": {
+    "framer-motion": "^12.23.24",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.17",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.1",
+    "sharp": "^0.34.5",
+    "tailwindcss": "^4.1.17",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2"
+  }
+}

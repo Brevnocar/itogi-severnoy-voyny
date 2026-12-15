@@ -1,0 +1,10 @@
+node_modules/
+dist/
+_screenshots/
+*.local
+.DS_Store
+Thumbs.db
+
+# исходники изображений и промежуточные геоданные (не входят в сборку)
+_downloads/
+_geo/

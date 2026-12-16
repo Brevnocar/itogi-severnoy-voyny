@@ -13,7 +13,9 @@
     "map": "node scripts/build-map.mjs",
     "serve": "node scripts/serve-dist.mjs 4173",
     "check:browser": "node scripts/browser-check.mjs",
-    "check:interaction": "node scripts/interaction-check.mjs"
+    "check:interaction": "node scripts/interaction-check.mjs",
+    "check:gangut": "node scripts/gangut-map-check.mjs",
+    "shots:gangut": "node scripts/gangut-map-shots.mjs"
   },
   "dependencies": {
     "framer-motion": "^12.23.24",

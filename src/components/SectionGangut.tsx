@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Anchor, BookOpen, Compass, Quote, ShieldCheck, Swords } from 'lucide-react';
+import { Anchor, BookOpen, Compass, Expand, ExternalLink, Quote, ShieldCheck, Swords, X } from 'lucide-react';
 import { imageSrcSet, imageUrl } from '../data/images';
+import { DETAIL_PLATES, MUSEUM_PLATES, type MuseumPlate } from '../data/gangutMuseum';
+import { useLockBodyScroll } from '../lib/hooks';
 import { GangutScheme } from './GangutScheme';
 import { ChapterHeader, Kicker, Ref, Reveal, cx } from './ui';
 
@@ -78,24 +81,240 @@ const MEANING = [
   },
 ];
 
-function LegendRow({ color, dashed, children }: { color: string; dashed?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 text-[0.82rem] leading-snug text-paper-100/78">
-      <span className="mt-2 flex h-0 w-9 shrink-0 items-center" aria-hidden="true">
-        <span
-          className="block h-[3px] w-full"
-          style={{
-            background: dashed ? `repeating-linear-gradient(90deg, ${color} 0 5px, transparent 5px 9px)` : color,
+type LegendSwatch =
+  | 'galley'
+  | 'frigate'
+  | 'flagship'
+  | 'skerry'
+  | 'route'
+  | 'route-dashed'
+  | 'attack'
+  | 'portage'
+  | 'retreat'
+  | 'zone'
+  | 'loss';
+
+const STAGE_LEGENDS: { swatch: LegendSwatch; text: string }[][] = [
+  [
+    { swatch: 'galley', text: 'Русские галеры и скампавеи' },
+    { swatch: 'frigate', text: 'Шведские линейные корабли и фрегаты' },
+    { swatch: 'flagship', text: 'Отряд Н. Эреншёльда: прам «Элефант»' },
+    { swatch: 'portage', text: 'Переволока через перешеек (≈ 2,5 км)' },
+  ],
+  [
+    { swatch: 'galley', text: 'Авангард М. Х. Змаевича (20 галер)' },
+    { swatch: 'route', text: 'Путь на вёслах вокруг мыса Гангут' },
+    { swatch: 'loss', text: 'Потерянная скампавея «Конфай»' },
+    { swatch: 'frigate', text: 'Шведы в безветрии; отряд Эреншёльда' },
+  ],
+  [
+    { swatch: 'galley', text: 'Главные силы Ф. М. Апраксина' },
+    { swatch: 'route', text: 'Путь вокруг мыса и вход в бухту' },
+    { swatch: 'attack', text: 'Удар с фронта и охват флангов' },
+    { swatch: 'flagship', text: 'Отряд Н. Эреншёльда в бухте' },
+  ],
+  [
+    { swatch: 'zone', text: 'Район захвата отряда Эреншёльда' },
+    { swatch: 'route', text: 'Путь к Аландским островам открыт' },
+    { swatch: 'galley', text: 'Русские галеры у бухты Риилахти' },
+    { swatch: 'retreat', text: 'Отход шведского флота на запад' },
+  ],
+];
+
+function LegendSwatchIcon({ kind }: { kind: LegendSwatch }) {
+  const common = { width: 36, height: 16, viewBox: '0 0 36 16', 'aria-hidden': true, className: 'block' } as const;
+  switch (kind) {
+    case 'galley':
+      return (
+        <svg {...common}>
+          <path d="M4 11h24l4-2-3 3.4H8Z" fill="#9a4c30" />
+          <path d="M8 12l-2 3M14 12l-2 3M20 12l-2 3M26 12l-2 3" stroke="#9a4c30" strokeWidth="1" strokeLinecap="round" />
+          <path d="M19 10V3.5L25 8Z" fill="#9a4c30" fillOpacity=".6" stroke="#9a4c30" strokeWidth=".6" />
+        </svg>
+      );
+    case 'frigate':
+      return (
+        <svg {...common}>
+          <path d="M4 11h24l4-2-3 3.4H8Z" fill="#3f667b" />
+          <path d="M12 10V4l5.5 6ZM19.5 10V2.5L25 10Z" fill="#3f667b" fillOpacity=".65" stroke="#3f667b" strokeWidth=".5" />
+        </svg>
+      );
+    case 'flagship':
+      return (
+        <svg {...common}>
+          <path d="M3 11h25l5-2-3 3.6H7Z" fill="#3f667b" stroke="#9a4c30" strokeWidth=".9" />
+          <path d="M11 10V4l5.5 6ZM19 10V2.5L24.5 10Z" fill="#3f667b" fillOpacity=".7" />
+          <path d="M3 7L1 8.6 3 10Z" fill="#9a4c30" />
+        </svg>
+      );
+    case 'skerry':
+      return (
+        <svg {...common}>
+          <path d="M8 11h18l4-2-3 3.4H11Z" fill="#3f667b" />
+          <path d="M19 10V4l5 6Z" fill="#3f667b" fillOpacity=".65" />
+        </svg>
+      );
+    case 'route':
+      return (
+        <svg {...common}>
+          <path d="M2 8H27" stroke="#9a4c30" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M26 4l8 4-8 4 2.2-4Z" fill="#9a4c30" />
+        </svg>
+      );
+    case 'route-dashed':
+      return (
+        <svg {...common}>
+          <path d="M2 8H27" stroke="#9a4c30" strokeWidth="2.2" strokeDasharray="5 4" strokeLinecap="round" />
+          <path d="M26 4l8 4-8 4 2.2-4Z" fill="#9a4c30" />
+        </svg>
+      );
+    case 'attack':
+      return (
+        <svg {...common}>
+          <path d="M2 11C10 11 16 7 25 7" fill="none" stroke="#a3422a" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="6 3.5" />
+          <path d="M25 3l8 4-8 4 2.2-4Z" fill="#a3422a" />
+        </svg>
+      );
+    case 'portage':
+      return (
+        <svg {...common}>
+          <path d="M3 8H27" stroke="#9a4c30" strokeWidth="2" strokeDasharray="2 3.5" strokeLinecap="round" />
+          {[9, 15, 21].map((x) => (
+            <line key={x} x1={x} y1="4.5" x2={x} y2="11.5" stroke="#9a4c30" strokeWidth="1" />
+          ))}
+          <path d="M26 4l8 4-8 4 2.2-4Z" fill="#9a4c30" />
+        </svg>
+      );
+    case 'retreat':
+      return (
+        <svg {...common}>
+          <path d="M34 8H9" stroke="#3f667b" strokeWidth="2.2" strokeDasharray="6 4" strokeLinecap="round" />
+          <path d="M10 4L2 8l8 4-2.2-4Z" fill="#3f667b" />
+        </svg>
+      );
+    case 'zone':
+      return (
+        <svg {...common}>
+          <ellipse cx="18" cy="8" rx="13" ry="5.5" fill="#9a4c30" fillOpacity=".08" stroke="#9a4c30" strokeWidth="1.4" strokeDasharray="3.5 2.5" />
+          <path d="M14 5l8 6M22 5l-8 6" stroke="#a3422a" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'loss':
+      return (
+        <svg {...common}>
+          <circle cx="18" cy="8" r="6" fill="#7a3036" stroke="#8a3438" strokeWidth="1.3" />
+          <path d="M15.6 5.6l4.8 4.8M20.4 5.6l-4.8 4.8" stroke="#f7f1e5" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+  }
+}
+
+function MuseumPlateDialog({
+  plate,
+  onClose,
+}: {
+  plate: MuseumPlate | null;
+  onClose: () => void;
+}) {
+  useLockBodyScroll(plate !== null);
+
+  useEffect(() => {
+    if (!plate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [plate, onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {plate && (
+        <motion.div
+          className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-[#0d1417]/94 px-3 py-4 text-paper-50 backdrop-blur-md sm:px-6 sm:py-8"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Исторический экспонат: ${plate.title}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
           }}
-        />
-      </span>
-      <span>{children}</span>
-    </div>
+        >
+          <motion.figure
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full max-w-6xl overflow-hidden border border-[#d6c5a7]/35 bg-[#f7f1e5] text-[#2f2a23] shadow-deep"
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-[#8b7b64]/25 px-4 py-3 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="font-mono text-[0.56rem] uppercase tracking-[0.18em] text-[#8e4a2f]">
+                  {plate.kicker}
+                </span>
+                <span className="hidden h-3.5 w-px bg-[#8b7b64]/30 sm:block" />
+                <span className="hidden truncate font-mono text-[0.58rem] uppercase tracking-[0.14em] text-[#62584a] sm:block">
+                  {plate.license}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                autoFocus
+                className="inline-flex shrink-0 items-center gap-2 border border-[#8b7b64]/35 px-3 py-2 font-mono text-[0.56rem] uppercase tracking-[0.16em] text-[#2f2a23] transition-colors hover:border-[#9a4c30] hover:text-[#8e4a2f]"
+              >
+                <X className="size-4" aria-hidden="true" /> Закрыть
+              </button>
+            </div>
+            <div className="bg-[#ebe3d5] p-3 sm:p-5">
+              <img
+                src={plate.image}
+                srcSet={plate.srcSet}
+                sizes="(max-width: 1100px) 96vw, 1050px"
+                alt={plate.alt}
+                className="mx-auto max-h-[66vh] w-auto max-w-full border border-[#8b7b64]/25 object-contain shadow-[0_18px_40px_rgba(47,42,35,0.18)]"
+              />
+            </div>
+            <figcaption className="grid gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8 sm:px-6 sm:py-5">
+              <div className="min-w-0">
+                <h3 className="font-display text-[1.45rem] font-semibold leading-tight text-[#2f2a23] sm:text-[1.65rem]">
+                  {plate.title}
+                </h3>
+                <p className="mt-1 text-[0.8rem] leading-relaxed text-[#62584a]">
+                  {plate.author} · {plate.date} · {plate.collection}
+                </p>
+                <p className="mt-2 max-w-3xl text-[0.78rem] leading-relaxed text-[#62584a]/90">{plate.note}</p>
+              </div>
+              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                <span className="font-mono text-[0.54rem] uppercase tracking-[0.15em] text-[#8e4a2f]">
+                  {plate.license}
+                </span>
+                <a
+                  href={plate.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 border border-[#8b7b64]/35 bg-[#fbf7ee] px-3.5 py-2 font-mono text-[0.54rem] uppercase tracking-[0.14em] text-[#2f2a23] transition-colors hover:border-[#9a4c30] hover:text-[#8e4a2f]"
+                >
+                  {plate.sourceLabel} <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </figcaption>
+          </motion.figure>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }
 
 export function SectionGangut() {
   const [stage, setStage] = useState(0);
+  const [plate, setPlate] = useState<MuseumPlate | null>(null);
   const mapRef = useRef<HTMLDivElement | null>(null);
   const active = STAGES[stage];
   const nudgeMap = (dx: number) => mapRef.current?.scrollBy({ left: dx, behavior: 'smooth' });
@@ -447,16 +666,17 @@ export function SectionGangut() {
                 </h3>
               </div>
               <p className="max-w-md text-[0.84rem] leading-relaxed text-paper-100/58">
-                Нажимайте на этапы, чтобы увидеть, как менялось положение флотов. Схема авторская, учебная: она
-                показывает последовательность событий, а не точные расстояния и очертания берегов.
+                Нажимайте на этапы, чтобы увидеть, как менялось положение флотов. Береговая линия — реальная география
+                полуострова Ханко (OpenStreetMap), стоянки и маршруты — учебная реконструкция. Под картой — подлинная
+                гравюра эпохи, исторический план и музейный рисунок.
               </p>
             </div>
           </Reveal>
 
           <Reveal delay={0.06} className="mt-7">
-            <div className="border border-gold-300/20 bg-ink-950/70 shadow-deep">
-              {/* Stage tabs */}
-              <div className="grid grid-cols-2 border-b border-paper-100/10 sm:grid-cols-4" role="tablist" aria-label="Этапы Гангутского сражения">
+            <div id="gangut-map-card" className="overflow-hidden border border-[#d1be9d]/40 bg-[#f5efe2] text-[#2f2a23] shadow-deep">
+              {/* Stage tabs — museum wall labels above the light sheet */}
+              <div className="grid grid-cols-2 border-b border-[#8b7b64]/25 bg-[#ece4d5] sm:grid-cols-4" role="tablist" aria-label="Этапы Гангутского сражения">
                 {STAGES.map((s, i) => (
                   <button
                     key={s.n}
@@ -465,32 +685,32 @@ export function SectionGangut() {
                     aria-selected={stage === i}
                     onClick={() => setStage(i)}
                     className={cx(
-                      'relative flex items-center gap-3 border-b border-r border-paper-100/10 px-4 py-3.5 text-left transition-colors last:border-r-0 sm:px-5',
-                      stage === i ? 'bg-gold-400/12 text-paper-50' : 'text-paper-100/58 hover:bg-paper-50/[0.04] hover:text-paper-50',
+                      'relative flex items-center gap-3 border-b border-r border-[#8b7b64]/20 px-4 py-3.5 text-left transition-colors last:border-r-0 sm:px-5',
+                      stage === i ? 'bg-[#faf6ed] text-[#2f2a23]' : 'text-[#62584a] hover:bg-[#f7f1e5] hover:text-[#2f2a23]',
                     )}
                   >
                     {stage === i && (
-                      <motion.span layoutId="gangut-stage-line" className="absolute inset-x-0 bottom-0 h-[2px] bg-gold-300" />
+                      <motion.span layoutId="gangut-stage-line" className="absolute inset-x-0 bottom-0 h-[2px] bg-[#9a4c30]" />
                     )}
-                    <span className={cx('font-display text-[1.65rem] font-medium leading-none', stage === i ? 'text-gold-300' : 'text-paper-200/35')}>
+                    <span className={cx('font-display text-[1.65rem] font-medium leading-none', stage === i ? 'text-[#9a4c30]' : 'text-[#8b7b64]/55')}>
                       {s.n}
                     </span>
                     <span>
                       <span className="block font-display text-[1.15rem] font-semibold leading-none">{s.label}</span>
-                      <span className="mt-1 block font-mono text-[0.52rem] uppercase tracking-[0.13em] opacity-60">{s.date}</span>
+                      <span className="mt-1 block font-mono text-[0.52rem] uppercase tracking-[0.13em] opacity-70">{s.date}</span>
                     </span>
                   </button>
                 ))}
               </div>
 
-              <div className="grid xl:grid-cols-[minmax(0,1fr)_21rem]">
+              <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem]">
                 {/* Map */}
-                <div className="relative min-w-0 border-b border-paper-100/10 xl:border-b-0 xl:border-r">
-                  <div ref={mapRef} className="map-scroll no-scrollbar">
+                <div className="relative min-w-0 border-b border-[#8b7b64]/25 xl:border-b-0 xl:border-r">
+                  <div ref={mapRef} className="map-scroll no-scrollbar bg-[#f7f1e5]">
                     <GangutScheme stage={stage} />
                   </div>
-                  <div className="flex items-center justify-between gap-3 border-t border-paper-100/10 px-4 py-2 lg:hidden">
-                    <span className="font-mono text-[0.52rem] uppercase tracking-[0.16em] text-paper-200/50">
+                  <div className="flex items-center justify-between gap-3 border-t border-[#8b7b64]/20 bg-[#f0e9db] px-4 py-2 lg:hidden">
+                    <span className="font-mono text-[0.52rem] uppercase tracking-[0.16em] text-[#62584a]">
                       Схему можно листать вбок
                     </span>
                     <div className="flex gap-1.5">
@@ -498,7 +718,7 @@ export function SectionGangut() {
                         type="button"
                         onClick={() => nudgeMap(-240)}
                         aria-label="Прокрутить схему влево"
-                        className="grid size-8 place-items-center border border-paper-100/18 text-paper-100/75 active:border-gold-300 active:text-gold-300"
+                        className="grid size-8 place-items-center border border-[#8b7b64]/35 text-[#2f2a23] active:border-[#9a4c30] active:text-[#9a4c30]"
                       >
                         ←
                       </button>
@@ -506,26 +726,36 @@ export function SectionGangut() {
                         type="button"
                         onClick={() => nudgeMap(240)}
                         aria-label="Прокрутить схему вправо"
-                        className="grid size-8 place-items-center border border-paper-100/18 text-paper-100/75 active:border-gold-300 active:text-gold-300"
+                        className="grid size-8 place-items-center border border-[#8b7b64]/35 text-[#2f2a23] active:border-[#9a4c30] active:text-[#9a4c30]"
                       >
                         →
                       </button>
                     </div>
                   </div>
+                  {/* Museum caption strip under the map on wide screens */}
+                  <div className="hidden items-start justify-between gap-6 border-t border-[#8b7b64]/20 bg-[#f0e9db] px-4 py-3 xl:flex">
+                    <p className="max-w-lg text-[0.68rem] leading-[1.55] text-[#62584a]">
+                      Тверминне — стоянка русского флота; мыс Гангут — оконечность полуострова; Риилахти — бухта к северу
+                      от него. Переволока показана в самом узком месте перешейка.
+                    </p>
+                    <p className="max-w-[19rem] text-right text-[0.6rem] leading-[1.55] text-[#62584a]/80">
+                      © OpenStreetMap contributors (ODbL) · гравюра: М. Бакуа, Рейксмузеум (CC0) · карта и корабли — SVG
+                    </p>
+                  </div>
                 </div>
 
-                {/* Explanation & legend */}
-                <aside className="flex flex-col justify-between p-5 sm:p-6">
+                {/* Explanation & legend — catalogue page on warm paper */}
+                <aside className="flex flex-col justify-between bg-[#f1eadc] p-5 sm:p-6">
                   <div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-[0.58rem] uppercase tracking-[0.18em] text-gold-300/80">
+                      <span className="font-mono text-[0.58rem] uppercase tracking-[0.18em] text-[#8e4a2f]">
                         Этап {active.n} из 04
                       </span>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
                           onClick={() => setStage((s) => (s - 1 + STAGES.length) % STAGES.length)}
-                          className="grid size-8 place-items-center border border-paper-100/16 text-paper-100/65 transition-colors hover:border-gold-300/60 hover:text-gold-300"
+                          className="grid size-8 place-items-center border border-[#8b7b64]/35 text-[#2f2a23] transition-colors hover:border-[#9a4c30] hover:text-[#9a4c30]"
                           aria-label="Предыдущий этап"
                         >
                           ←
@@ -533,7 +763,7 @@ export function SectionGangut() {
                         <button
                           type="button"
                           onClick={() => setStage((s) => (s + 1) % STAGES.length)}
-                          className="grid size-8 place-items-center border border-paper-100/16 text-paper-100/65 transition-colors hover:border-gold-300/60 hover:text-gold-300"
+                          className="grid size-8 place-items-center border border-[#8b7b64]/35 text-[#2f2a23] transition-colors hover:border-[#9a4c30] hover:text-[#9a4c30]"
                           aria-label="Следующий этап"
                         >
                           →
@@ -548,38 +778,145 @@ export function SectionGangut() {
                         exit={{ opacity: 0, y: -8 }}
                         transition={{ duration: 0.28 }}
                       >
-                        <h4 className="mt-3 font-display text-[1.75rem] font-semibold leading-[1.05] text-paper-50">
+                        <h4 className="mt-2.5 font-display text-[1.7rem] font-semibold leading-[1.05] text-[#2f2a23]">
                           {active.label}
                         </h4>
-                        <p className="mt-1 font-mono text-[0.58rem] uppercase tracking-[0.16em] text-gold-300/70">{active.date}</p>
-                        <p className="mt-3 text-[0.87rem] leading-[1.7] text-paper-100/76">{active.text}</p>
+                        <p className="mt-1 font-mono text-[0.58rem] uppercase tracking-[0.16em] text-[#8e4a2f]">{active.date}</p>
+                        <p className="mt-2.5 text-[0.83rem] leading-[1.62] text-[#4d453a]">{active.text}</p>
                       </motion.div>
                     </AnimatePresence>
                   </div>
 
-                  <div className="mt-7 border-t border-paper-100/12 pt-5">
-                    <p className="font-mono text-[0.58rem] uppercase tracking-[0.18em] text-paper-200/50">Легенда</p>
-                    <div className="mt-3.5 space-y-2.5">
-                      <LegendRow color="#e9c987">Русские галеры и скампавеи</LegendRow>
-                      <LegendRow color="#9cc0d8">Шведские суда отряда Эреншёльда</LegendRow>
-                      <LegendRow color="#9cc0d8" dashed>Главные силы шведского флота</LegendRow>
-                      <LegendRow color="#e9c987">Движение русских гребных судов</LegendRow>
-                      <LegendRow color="#6d99b6" dashed>Отход шведского флота</LegendRow>
-                      <div className="flex items-start gap-3 text-[0.82rem] leading-snug text-paper-100/78">
-                        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border border-wine-400 text-[0.7rem] text-paper-50" aria-hidden="true">×</span>
-                        <span>Потерянная галера «Конфай»; пунктирный овал — район захвата отряда</span>
-                      </div>
+                  <div className="mt-4 border-t border-[#8b7b64]/25 pt-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="font-mono text-[0.58rem] uppercase tracking-[0.18em] text-[#62584a]">Легенда</p>
+                      <span className="font-mono text-[0.52rem] uppercase tracking-[0.16em] text-[#8e4a2f]/80">
+                        этап {active.n} из 04
+                      </span>
                     </div>
-                    <p className="mt-4 text-[0.7rem] leading-relaxed text-paper-200/42">
-                      Ориентиры: Тверминне — стоянка русского флота; мыс Гангут — западная оконечность полуострова;
-                      Риилахти — бухта к северу от полуострова, где произошёл бой. Схема не в масштабе.
-                    </p>
+
+                    {/* Real engraved ship fragments instead of generated vignettes */}
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      {(['galleys', 'swedish'] as const).map((detailKey) => {
+                        const detail = DETAIL_PLATES[detailKey];
+                        return (
+                          <button
+                            key={detail.id}
+                            type="button"
+                            onClick={() => setPlate(detail)}
+                            aria-haspopup="dialog"
+                            aria-label={`Увеличить фрагмент гравюры: ${detail.title}`}
+                            className="group border border-[#8b7b64]/30 bg-[#fbf7ee] text-left transition-colors hover:border-[#9a4c30]"
+                          >
+                            <span className="block h-24 overflow-hidden border-b border-[#8b7b64]/20 bg-[#eee5d6]">
+                              <img
+                                src={detail.image}
+                                alt={detail.alt}
+                                loading="lazy"
+                                className={cx(
+                                  'h-full w-full object-cover mix-blend-multiply transition-transform duration-700 group-hover:scale-[1.05]',
+                                  detailKey === 'galleys' ? 'object-[center_55%]' : 'object-[center_45%]',
+                                )}
+                              />
+                            </span>
+                            <span className="block px-2 py-1.5 font-mono text-[0.46rem] uppercase leading-[1.45] tracking-[0.1em] text-[#62584a]">
+                              {detailKey === 'galleys' ? 'Русские галеры' : 'Шведские суда'}
+                              <span className="mt-0.5 block text-[#8e4a2f]">увеличить ↗</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div key={stage} className="mt-3 space-y-2">
+                      {STAGE_LEGENDS[stage].map((item) => (
+                        <div key={item.text} className="flex items-start gap-2.5 text-[0.8rem] leading-snug text-[#4d453a]">
+                          <span className="mt-0.5 flex h-4 w-9 shrink-0 items-center justify-center">
+                            <LegendSwatchIcon kind={item.swatch} />
+                          </span>
+                          <span>{item.text}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-3 xl:hidden">
+                      <p className="text-[0.68rem] leading-[1.55] text-[#62584a]">
+                        Тверминне — стоянка русского флота; мыс Гангут — оконечность полуострова; Риилахти — бухта к
+                        северу от него. Переволока показана в самом узком месте перешейка.
+                      </p>
+                      <p className="mt-1.5 text-[0.58rem] leading-[1.5] text-[#62584a]/80">
+                        © OpenStreetMap contributors (ODbL) · гравюра: М. Бакуа, Рейксмузеум (CC0) · карта и корабли — SVG
+                      </p>
+                    </div>
                   </div>
                 </aside>
+              </div>
+
+              {/* Historical materials — real archive images, not AI textures */}
+              <div className="border-t border-[#8b7b64]/25 bg-[#f7f1e5] px-4 py-5 sm:px-6 sm:py-6">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-[0.56rem] uppercase tracking-[0.18em] text-[#8e4a2f]">
+                      Архивные материалы
+                    </p>
+                    <h4 className="mt-1 font-display text-[1.5rem] font-semibold leading-tight text-[#2f2a23] sm:text-[1.75rem]">
+                      Гравюра, исторический план и музейный рисунок
+                    </h4>
+                  </div>
+                  <p className="max-w-md text-[0.76rem] leading-relaxed text-[#62584a]">
+                    Подлинные изображения из музейных и архивных собраний. Нажмите на карточку, чтобы увеличить,
+                    прочитать атрибуцию и перейти к оригиналу.
+                  </p>
+                </div>
+
+                <div className="mt-4 grid gap-3 md:grid-cols-3">
+                  {MUSEUM_PLATES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPlate(item)}
+                      aria-haspopup="dialog"
+                      aria-label={`Открыть исторический материал: ${item.title}`}
+                      className="group flex flex-col border border-[#8b7b64]/30 bg-[#fbf7ee] text-left transition-colors hover:border-[#9a4c30]"
+                    >
+                      <span className="relative block aspect-[4/3] overflow-hidden border-b border-[#8b7b64]/20 bg-[#e9e1d2]">
+                        <img
+                          src={item.image}
+                          srcSet={item.srcSet}
+                          sizes={item.sizes}
+                          alt={item.alt}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.035]"
+                        />
+                        <span className="absolute left-2.5 top-2.5 border border-[#8b7b64]/35 bg-[#f7f1e5]/92 px-2 py-1 font-mono text-[0.46rem] uppercase tracking-[0.13em] text-[#8e4a2f]">
+                          {item.kicker}
+                        </span>
+                      </span>
+                      <span className="flex flex-1 flex-col px-3 py-3">
+                        <span className="font-display text-[1.08rem] font-semibold leading-tight text-[#2f2a23]">
+                          {item.title}
+                        </span>
+                        <span className="mt-1 text-[0.7rem] leading-snug text-[#62584a]">
+                          {item.author} · {item.date}
+                        </span>
+                        <span className="mt-2.5 inline-flex items-center gap-1.5 font-mono text-[0.5rem] uppercase tracking-[0.14em] text-[#8e4a2f]">
+                          Рассмотреть <Expand className="size-3" aria-hidden="true" />
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <p className="mt-3.5 text-[0.64rem] leading-relaxed text-[#62584a]/85">
+                  Интерактивная карта остаётся учебной SVG-реконструкцией на реальной береговой линии OpenStreetMap:
+                  исторический план Сытина используется как справочный ориентир, а не как точная лоция. Лицензии и
+                  ссылки на оригиналы — в подписях к экспонатам и в README.
+                </p>
               </div>
             </div>
           </Reveal>
         </div>
+        <MuseumPlateDialog plate={plate} onClose={() => setPlate(null)} />
       </div>
     </section>
   );
